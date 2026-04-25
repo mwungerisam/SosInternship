@@ -1,6 +1,7 @@
 import { DataTypes, Model } from "sequelize";
 import sequelize from "../../config/db.js";
 import User from "./users.js";
+import DoctorAvailability from "./doctorAvailability.js";
 
 class Appointment extends Model {}
 
@@ -27,8 +28,12 @@ Appointment.init({
         references: { model: 'doctor_availability', key: 'id' }
     },
     appointmentDate: {
-        type: DataTypes.DATE,
+        type: DataTypes.DATEONLY,
         allowNull: false
+    },
+    doctorNote: {
+        type: DataTypes.TEXT,
+        allowNull: true
     },
     reason: {
         type: DataTypes.TEXT,
@@ -54,11 +59,7 @@ Appointment.init({
     timestamps: true
 });
 
-import DoctorAvailability from "./doctorAvailability.js";
-// ... (rest of imports)
-
-// ... (Appointment.init)
-
+// Associations
 Appointment.belongsTo(User, { as: 'patient', foreignKey: 'patientId' });
 Appointment.belongsTo(User, { as: 'doctor', foreignKey: 'doctorId' });
 Appointment.belongsTo(DoctorAvailability, { as: 'availability', foreignKey: 'availabilityId' });

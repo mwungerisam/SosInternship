@@ -19,9 +19,9 @@ User.init({
         allowNull:true,
         unique:true
     },
-    phoneNUmber:{
-        type:DataTypes.STRING,
-        allowNull:true
+    phoneNumber: {
+        type: DataTypes.STRING,
+        allowNull: true
     },
     password:{
         type:DataTypes.STRING,

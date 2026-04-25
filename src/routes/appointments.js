@@ -6,7 +6,8 @@ import {
     getPatientAppointments, 
     cancelAppointment, 
     updateAppointment, 
-    deleteAppointment 
+    deleteAppointment,
+    approveAppointment
 } from '../controller/appointments.js';
 import protect, { restrictTo } from '../middleware/auth.js';
 
@@ -16,6 +17,7 @@ AppointmentRoutes.post("/api/appointments", protect, restrictTo('patient'), crea
 AppointmentRoutes.get("/api/appointments/doctor", protect, restrictTo('doctor'), getDoctorAppointments);
 AppointmentRoutes.get("/api/appointments/patient", protect, restrictTo('patient'), getPatientAppointments);
 AppointmentRoutes.put("/api/appointments/:id/cancel", protect, cancelAppointment);
+AppointmentRoutes.put("/api/appointments/:id/approve", protect, restrictTo('doctor', 'admin'), approveAppointment);
 
 // Admin / General routes
 AppointmentRoutes.get("/api/appointments", protect, restrictTo('admin'), getAllAppointments);

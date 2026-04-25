@@ -24,14 +24,6 @@ DoctorAvailability.init({
         type: DataTypes.DATEONLY,
         allowNull: true
     },
-    startTime: {
-        type: DataTypes.TIME,
-        allowNull: false
-    },
-    endTime: {
-        type: DataTypes.TIME,
-        allowNull: false
-    },
     isAvailable: {
         type: DataTypes.BOOLEAN,
         defaultValue: true

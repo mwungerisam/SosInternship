@@ -4,10 +4,10 @@ import DoctorAvailability from "../database/models/doctorAvailability.js";
 import { createNotification } from "../utils/notificationHelper.js";
 import { Op } from "sequelize";
 
-// Create Appointment (Slot-Based)
+// Create Appointment (Recurring or Specific Date)
 export const createAppointment = async (req, res) => {
     try {
-        const { availabilityId, reason, notes } = req.body;
+        const { availabilityId, requestedDate, reason, notes } = req.body;
         const patientId = req.user.id;
 
         // 1. Find the Availability Slot
@@ -16,24 +16,42 @@ export const createAppointment = async (req, res) => {
             return res.status(404).json({ message: "Availability slot not found" });
         }
 
-        // 2. Check if the slot is available
-        if (!availability.isAvailable) {
-            return res.status(400).json({ message: "This slot has already been booked" });
+        // 2. Validate if the requestedDate matches the doctor's availability
+        const dateObj = new Date(requestedDate);
+        if (isNaN(dateObj.getTime())) {
+            return res.status(400).json({ message: "Invalid date format. Use YYYY-MM-DD." });
         }
 
-        // 3. Determine Appointment Date
-        // If it's a specific date, use it. If it's a repeating day, we still need a date 
-        // (but for this simplified version, we'll assume availability has a specificDate).
-        let appointmentDate;
-        if (availability.specificDate) {
-            appointmentDate = new Date(`${availability.specificDate}T${availability.startTime}`);
-        } else {
-            // Fallback: If no specificDate, the patient still needs to provide one, 
-            // but the user's intent was "Specific Day".
-            return res.status(400).json({ message: "This slot requires a specific date. Please contact admin." });
+        const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+        const requestedDay = days[dateObj.getDay()];
+
+        // Case A: Specific Date Slot
+        if (availability.specificDate && availability.specificDate !== requestedDate) {
+            return res.status(400).json({ message: `This slot is only available on ${availability.specificDate}` });
         }
 
-        // 4. Create Appointment
+        // Case B: Recurring Day Slot (e.g., "Monday" or "Monday, Wednesday, Friday")
+        if (!availability.specificDate && availability.dayOfWeek && !availability.dayOfWeek.includes(requestedDay)) {
+            return res.status(400).json({ message: `The doctor is not available on ${requestedDay}. This slot is for: ${availability.dayOfWeek}.` });
+        }
+
+        // 3. Set Appointment Date
+        const appointmentDate = new Date(`${requestedDate}T00:00:00`);
+
+        // 4. Check for double-booking on this specific date/time
+        const existingAppointment = await Appointment.findOne({
+            where: {
+                doctorId: availability.doctorId,
+                appointmentDate,
+                status: { [Op.ne]: 'cancelled' }
+            }
+        });
+
+        if (existingAppointment) {
+            return res.status(400).json({ message: "This specific time slot is already taken on this date." });
+        }
+
+        // 5. Create Appointment (Status defaults to 'pending')
         const appointment = await Appointment.create({
             patientId,
             doctorId: availability.doctorId,
@@ -43,20 +61,16 @@ export const createAppointment = async (req, res) => {
             notes
         });
 
-        // 5. Mark Slot as Unavailable (Prevent double-booking)
-        availability.isAvailable = false;
-        await availability.save();
-
         // 6. Notify Doctor
         const patient = await User.findByPk(patientId);
         await createNotification(
             availability.doctorId,
-            "New Appointment Booked",
-            `A new appointment has been booked by ${patient.fullName} for ${appointmentDate}.`,
+            "New Pending Appointment",
+            `A new appointment has been requested by ${patient.fullName} for ${requestedDate}. Please review and approve it with any time instructions.`,
             'appointment'
         );
 
-        res.status(201).json({ message: "Appointment booked successfully", appointment });
+        res.status(201).json({ message: "Appointment requested successfully. Waiting for doctor approval.", appointment });
     } catch (error) {
         res.status(500).json({ error: error.message });
     }
@@ -156,6 +170,49 @@ export const updateAppointment = async (req, res) => {
 
         await appointment.update(req.body);
         res.status(200).json({ message: "Appointment updated", appointment });
+    } catch (error) {
+        res.status(500).json({ error: error.message });
+    }
+};
+
+// Approve Appointment (Doctor Only)
+export const approveAppointment = async (req, res) => {
+    try {
+        const { doctorNote } = req.body;
+        const appointment = await Appointment.findByPk(req.params.id);
+        if (!appointment) return res.status(404).json({ message: "Appointment not found" });
+
+        // Authorization: Only the assigned doctor or admin
+        if (req.user.role !== 'admin' && req.user.id !== appointment.doctorId) {
+            return res.status(403).json({ message: "Unauthorized: Only the assigned doctor can approve." });
+        }
+
+        appointment.status = 'confirmed';
+        if (doctorNote) {
+            appointment.doctorNote = doctorNote;
+        }
+        await appointment.save();
+
+        // Format dates correctly to YYYY-MM-DD
+        const dateObj = new Date(appointment.appointmentDate);
+const formattedDate = !isNaN(dateObj)
+    ? dateObj.toISOString().split('T')[0]
+    : appointment.appointmentDate;
+
+        // Notify Patient
+        let notificationMsg = `Your appointment scheduled for ${formattedDate} has been approved by the doctor.`;
+        if (doctorNote) {
+            notificationMsg += ` Doctor's Note: "${doctorNote}"`;
+        }
+
+        await createNotification(
+            appointment.patientId,
+            "Appointment Approved ✅",
+            notificationMsg,
+            'appointment'
+        );
+
+        res.status(200).json({ message: "Appointment approved successfully", appointment });
     } catch (error) {
         res.status(500).json({ error: error.message });
     }

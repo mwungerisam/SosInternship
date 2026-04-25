@@ -31,7 +31,7 @@ export const seedUsers=async()=>{
           {
             fullName:'Dr. MUGISHA',
             email:'mugisha@gmail.com',
-            phoneNumber:'0788888888',
+            phoneNumber: '0780000000',
             gender:'male',
             role:'doctor',
             status:'active',

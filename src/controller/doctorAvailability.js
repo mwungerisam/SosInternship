@@ -29,7 +29,7 @@ export const getDoctorAvailability = async (req, res) => {
 // Create availability (Doctor/Admin)
 export const createAvailability = async (req, res) => {
     try {
-        const { doctorId, dayOfWeek, specificDate, startTime, endTime } = req.body;
+        const { doctorId, dayOfWeek, specificDate } = req.body;
         
         // Only doctor themselves or admin can create
         if (req.user.role !== 'admin' && req.user.id !== doctorId) {
@@ -39,9 +39,7 @@ export const createAvailability = async (req, res) => {
         const availability = await DoctorAvailability.create({
             doctorId,
             dayOfWeek,
-            specificDate,
-            startTime,
-            endTime
+            specificDate
         });
         res.status(201).json({ message: "Availability created", availability });
     } catch (error) {
